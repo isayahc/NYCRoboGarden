@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Robo Garden · Agents on standby</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101c17;color:#e6efdf;font:15px system-ui}main{max-width:1500px;margin:auto;padding:28px}h1{margin:8px 0}p,small{color:#bbccb8;line-height:1.6}a{color:#b9e38e}.layout{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:24px;margin-top:24px}.workspace{min-width:0}#viewport{height:65vh;min-height:360px;position:relative;border-radius:16px;overflow:hidden;background:#203329}canvas{display:block;width:100%;height:100%;touch-action:none}#loading{position:absolute;inset:0;display:grid;place-content:center;background:#13261ee8;text-align:center;padding:32px;z-index:2}#overlay{position:absolute;top:16px;left:16px;pointer-events:none;background:#10241be8;padding:12px 16px;border-radius:10px}#phase{font-size:18px;margin:0}#connection{margin-top:8px;font-size:12px}.toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:16px 0}button{background:#2c4936;border:1px solid #557b59;color:#e6efdf;padding:10px 16px;border-radius:8px;cursor:pointer}button[aria-pressed=true],button.primary{background:#a7db75;color:#102116}button:disabled{opacity:.45;cursor:default}aside{background:#182c21;padding:22px;border:1px solid #354f3c;border-radius:16px;min-width:0;height:fit-content}aside h2{font-size:20px;margin:0 0 16px}.badge{display:inline-block;border:1px solid #557b59;border-radius:20px;font-size:11px;padding:4px 10px;color:#b9e38e}label{display:block;margin:16px 0 6px}textarea,input,select{width:100%;padding:12px;background:#102116;border:1px solid #557b59;border-radius:8px;color:#e6efdf;font:inherit}textarea{resize:vertical}.buttons{display:flex;gap:10px;margin:16px 0}.buttons button{flex:1}.presets{display:flex;flex-wrap:wrap;gap:6px}.presets button{font-size:12px;padding:7px 10px}#timeline{list-style:none;padding:0;max-height:240px;overflow:auto;font-size:12px}#timeline li{border-top:1px solid #354f3c;padding:10px 0;line-height:1.5}#timeline time{display:block;color:#8ea998;font-size:10px}#task-summary,#runner-note{overflow-wrap:anywhere}#performance{margin-left:auto;font-size:12px}#beds{display:flex;gap:12px;flex-wrap:wrap}#beds p{flex:1;padding:14px;background:#182c21;border-radius:10px;font-size:13px}.footnote{font-size:12px}details{margin:14px 0}summary{cursor:pointer;font-size:13px}#error{color:#ffc38b;overflow-wrap:anywhere}@media(max-width:900px){.layout{grid-template-columns:1fr}main{padding:14px}#viewport{height:50vh}#performance{margin-left:0}}
+</style>
+<script type="importmap">{"imports":{"three":"/vendor/three.module.min.js"}}</script>
+</head>
+<body><main>
+<small>NYC ROBO GARDEN / FORMA MACHINE CONTROL</small>
+<h1>A garden that waits for you.</h1>
+<p>Two rovers share one garden. Select Amber or Blue, assign each a task, and follow their progress.</p>
+<p id="fleet-status" role="status">Connecting to the fleet…</p>
+<div class="layout"><section class="workspace">
+<div id="viewport"><div id="loading" role="status">Loading garden and robot meshes…</div><div id="overlay"><h2 id="phase">Standing by</h2><div id="connection">Connecting to world…</div></div></div>
+<div class="toolbar"><button id="follow" aria-pressed="true">Follow robot</button><button id="overview" aria-pressed="false">Garden overview</button><small>Drag to orbit · scroll to zoom</small><small id="performance">WebGL rendering</small></div>
+<div id="beds"></div>
+<p id="home-status">Home · charging shed · mock dock</p><p id="harvest-status">Transport basket · 0 / 3 vegetables</p>
+<p id="storage-status">Destination · sorted storage bins at the shed · 0 / 3 delivered</p>
+<p class="footnote">Shared MuJoCo scene · kinematic motion and simulated vegetable attachment. The charging port is decorative; walking dynamics, grasp-contact physics and crop-health sensing are not modeled.</p>
+</section><aside>
+<h2>Garden agent <span id="agent-status" class="badge">IDLE</span></h2>
+<label for="machine">Selected rover</label><select id="machine"></select>
+<label for="goal">Give it a task</label><textarea id="goal" rows="4" maxlength="2000" placeholder="Harvest the vegetables, deliver them to the shed storage bins, then park at home."></textarea>
+<div class="presets"><button data-goal="Harvest all remaining available vegetables using the approach, pick, lift and basket actions. Deliver every boxed crop to its matching stationary storage bin at the shed using the complete unload sequence. Verify all crops stored, then return home.">Harvest vegetables</button><button data-goal="Pick the tomato from bed 1 using the approach and harvest sequence, transport it in the basket, then unload it into the tomato storage bin at the shed. Verify it is stored and return home.">Pick tomato</button><button data-goal="Unload all currently boxed vegetables into their matching stationary storage bins at the shed. Verify storage, then return home.">Unload basket</button><button data-goal="Visit each garden bed and report its simulated observations, then return home.">Survey garden</button><button data-goal="Return home to the charging shed and stow the arm, then wait for my next task.">Return home</button></div>
+<details><summary>Model options</summary><label for="model">Provider/model (optional)</label><input id="model" placeholder="Configured OpenCode default"></details>
+<div class="buttons"><button id="run" class="primary" disabled>Run task</button><button id="stop" disabled>Stop selected</button></div>
+<button id="stop-all" disabled>Stop both rovers</button>
+<p id="runner-note" class="footnote"></p><p id="error" role="alert"></p>
+<p id="task-summary" role="status">No task assigned. The robot will remain still.</p>
+<ol id="timeline" aria-label="Task timeline"></ol><a id="evidence" target="_blank" rel="noreferrer" hidden>View execution evidence ↗</a>
+<p class="footnote">Each rover has its own task, basket and dock. Tasks survive browser reloads. Stop selected affects only that rover. The host coordinates shared crop claims and base-motion corridors. No background patrol or automatic repeats.</p>
+</aside></div></main>
+<script type="module" src="/agent.js"></script><script type="module" src="/viewer.js"></script>
+</body></html>

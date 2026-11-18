@@ -21,7 +21,7 @@ Built for the **Physical AI for Good** track at the [Spooky Civic AI Hackathon](
 | Capability | What you can explore |
 | --- | --- |
 | Seed-station simulation | A scripted SO-101 pick-and-place sequence, shown above. |
-| Mobile garden simulation | An ASTRA quadruped carrying an SO-101 through a scripted harvesting mission in an interactive browser view. |
+| Mobile garden simulation | Two task-driven ASTRA/SO-101 rovers with independent baskets and docks, shared crops and storage, and coordinated routes. |
 | Garden data and scene generation | A searchable NYC garden map, versioned registry, and evidence-aware Open-Industries scene tools. |
 | Hardware tools | Viam connection and resource inspection, plus a dual-camera viewer. |
 
@@ -38,14 +38,44 @@ See the [repository contribution history](https://github.com/isayahc/NYCRoboGard
 
 ## Run the simulated garden demo
 
-From the repository root:
+The default server opens a **two-rover task-driven garden**: Amber and Blue each
+stay idle until assigned a goal. Select a rover and press **Run task**; both can
+work concurrently in one shared MuJoCo world controlled by Forma. The browser
+shows live poses and separate task evidence.
+
+Use Python 3.11+ and a sibling OpenForma checkout containing the task runtime
+([PR #50](https://github.com/Mapped-Assembly/OpenForma/pull/50), verified at
+`0c2a2cff56e8e29f2f04576633a4ad67a5994492`). From this repository root:
 
 ```bash
 pip install -r requirements-simulation.txt
+pip install -e "../OpenForma[control]"
+npm --prefix ../OpenForma/examples/control_studio ci
+python -m simulation.server --task-worker ../OpenForma/examples/control_studio/task_worker.mjs
+```
+
+Open **http://127.0.0.1:8080**, choose a preset or type a goal such as
+“Harvest the vegetables, deliver them to the shed storage bins, then park at home.”
+Configure an API provider/model for the worker using the [agent setup guide](docs/agent-world.md).
+Idle makes no model calls. **Stop selected** freezes that rover and releases its
+control; **Stop both rovers** cancels both. Browser reloads keep running tasks.
+Each rover has its own basket and home dock; crop claims and base-motion corridors
+are coordinated. Tasks do not repeat or automatically return home.
+
+To view the idle world without an agent worker:
+
+```bash
 python -m simulation.server
 ```
 
-Open **http://127.0.0.1:8080**. An ASTRA quadruped with a mounted SO-101 repeats a 72-second scripted harvesting mission across three crop beds. Drag to orbit, scroll to zoom, or select **Follow action**. This is a kinematic simulation with scripted object attachment.
+The original repeating 72-second harvesting animation is still available with
+`python -m simulation.server --scripted-demo` (only `requirements-simulation.txt` needed).
+Both modes use kinematics. Task mode supports bounded navigation, scene-metadata
+inspection, vegetable pickup/lift/deposit, unloading into stationary storage bins,
+arm joints, and parking in the shed. The rover basket is temporary transport;
+the crop-specific shed bins are the destination.
+There is one pickable vegetable per bed. Attachment and charging are simulated;
+dynamic walking and physical grasping are not implemented.
 
 ## Next milestone
 
@@ -74,18 +104,20 @@ Expand a section below for supporting details. Each uses one level of expansion.
 The repository separates garden data and scene authoring, the simulation server and browser viewer, and physical hardware inspection. These are building blocks; an end-to-end physical planting controller remains to be validated.
 
 - **Garden data:** the registry and scene adapter prepare versioned site information and Open-Industries geometry.
-- **Simulation:** a Python server owns the scripted mission; a Three.js browser viewer renders robot meshes.
+- **Simulation:** a Python server owns the shared garden world and Forma machine/task runtime; a Three.js viewer renders live robot poses. Scripted missions are explicit demo modes.
 - **Hardware:** the Viam inspection CLI and dual-camera viewer connect to physical equipment.
 
 ### Simulation runtime
 
-The server owns the mission; opening or refreshing the dashboard does not restart it.
+The server owns the task; opening or refreshing the dashboard does not restart it.
 The browser renders the actual robot meshes with Three.js/WebGL, interpolating
 30 Hz pose updates at the display refresh rate. Drag to orbit, scroll to zoom,
-or use **Follow action**. The backend does not render or encode video frames.
-This is a **kinematic simulation** with scripted produce attachment/release and
-joint-limited inverse kinematics, not physical robot control or grasp-contact validation.
-See [the farm mission guide](docs/garden-patrol.md#server-driven-harvesting-mission).
+or use **Follow robot**. The backend does not render or encode video frames.
+Forma schedules commands, maintains ownership/heartbeats and checks simulated
+arrival feedback; a separate OpenCode SDK worker selects declared actions only
+when a task is assigned. See [agent world setup and architecture](docs/agent-world.md).
+The [scripted harvest demo](docs/garden-patrol.md#server-driven-harvesting-mission)
+uses timed produce attachment/release and joint-limited inverse kinematics.
 
 ### Viam hardware and camera setup
 

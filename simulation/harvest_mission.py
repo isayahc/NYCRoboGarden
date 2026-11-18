@@ -7,6 +7,7 @@ import mujoco
 import numpy as np
 
 from simulation.garden_patrol import BEDS, pose
+from simulation.arm_kinematics import ArmKinematics
 
 DWELL = 12.0
 STOPS = ((6.0, 2), (12.0, 1), (18.0, 0))
@@ -49,14 +50,9 @@ def state_at(elapsed):
     return HarvestState(elapsed, elapsed-3*DWELL, 'complete' if elapsed >= DURATION else 'returning', None, 0, tuple(completed), None, tuple(completed))
 
 
-class HarvestMission:
+class HarvestMission(ArmKinematics):
     def __init__(self, model):
-        self.model = model
-        self.joints = [model.joint('arm_'+str(i)) for i in range(1, 6)]
-        self.qids = np.array([j.qposadr[0] for j in self.joints])
-        self.dofs = np.array([j.dofadr[0] for j in self.joints])
-        self.limits = np.array([j.range for j in self.joints])
-        self.tcp = model.site('arm_tcp').id
+        super().__init__(model)
         self.box = model.body('collection_box').id
         self.items = [model.body(f'harvest_item_{b}').mocapid[0] for b in range(3)]
         self.sources = [np.array([x, .55, .32]) for x in BEDS]
@@ -91,23 +87,6 @@ class HarvestMission:
             xy = np.array(points[-1][1])
         data.qpos[:7] = (*xy, -.026, 0, 0, 0, 1)
         mujoco.mj_forward(self.model, data)
-
-    def solve(self, data, target, initial):
-        """Position-only damped IK, bounded by the actual URDF joint limits."""
-        for seed in (initial, np.array([1.4, -.7, .7, -.5, 0]), np.array([-1.4, .7, -.7, .5, 0])):
-            q = seed.copy()
-            for _ in range(250):
-                data.qpos[self.qids] = q
-                mujoco.mj_forward(self.model, data)
-                error = target - data.site_xpos[self.tcp]
-                if np.linalg.norm(error) < .003:
-                    return q
-                jac = np.zeros((3, self.model.nv))
-                mujoco.mj_jacSite(self.model, data, jac, None, self.tcp)
-                j = jac[:, self.dofs]
-                dq = j.T @ np.linalg.solve(j @ j.T + .0002*np.eye(3), error)
-                q = np.clip(q + np.clip(dq, -.15, .15), self.limits[:, 0], self.limits[:, 1])
-        raise ValueError(f'Harvest target unreachable: {target.tolist()}')
 
     def update(self, data, elapsed):
         state = state_at(elapsed)

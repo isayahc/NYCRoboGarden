@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from copy import deepcopy
 import math
 from pathlib import Path
 import time
@@ -23,9 +24,9 @@ def quaternion(rpy: str) -> str:
     return ' '.join(map(str, (cr*cp*cy+sr*sp*sy, sr*cp*cy-cr*sp*sy, cr*sp*cy+sr*cp*sy, cr*cp*sy-sr*sp*cy)))
 
 
-def add_crop(world: ET.Element, bed: int, plant: int, x: float, y: float) -> None:
+def add_crop(world: ET.Element, bed: int, plant: int, x: float, y: float, height: float = .26) -> None:
     """Build a stylized tomato, lettuce or carrot plant from native geometry."""
-    body = ET.SubElement(world, 'body', name=f'crop_{bed}_{plant}', pos=f'{x} {y} .26')
+    body = ET.SubElement(world, 'body', name=f'crop_{bed}_{plant}', pos=f'{x} {y} {height}')
     if bed == 0:
         ET.SubElement(body, 'geom', type='capsule', fromto='0 0 0 0 0 .32', size='.009', rgba='.18 .36 .08 1')
         for z, direction in ((.12, -1), (.23, 1)):
@@ -44,8 +45,10 @@ def add_crop(world: ET.Element, bed: int, plant: int, x: float, y: float) -> Non
             ET.SubElement(body, 'geom', type='capsule', fromto=f'0 0 .02 {.045*math.cos(angle)} {.045*math.sin(angle)} .16', size='.008', rgba='.19 .53 .06 1')
 
 
-def build_model(harvest: bool = False) -> mujoco.MjModel:
+def build_model(harvest: bool = False, shed: bool = False, robots: int = 1) -> mujoco.MjModel:
     """Attach the URDF arm hierarchy rigidly to ASTRA's front chassis."""
+    if robots not in (1, 2):
+        raise ValueError('The garden supports one or two mounted rovers')
     source = ROOT / 'assets/robots/astra_quadruped/model'
     xml = ET.parse(source / 'model.xml').getroot()
     for mesh in xml.findall('./asset/mesh'):
@@ -66,16 +69,23 @@ def build_model(harvest: bool = False) -> mujoco.MjModel:
         light.set('ambient', '.35 .35 .35')
     ground = world.find("body[@name='ground']/geom")
     assert ground is not None
-    ground.set('size', '4 3 0.1')
+    ground.set('size', '4 4 0.1' if robots == 2 else '4 3 0.1')
     ground.set('rgba', '0.34 0.38 0.25 1')
+    if shed:
+        from simulation.garden_home import add_home
+        add_home(world, robots=robots)
     ET.SubElement(xml, 'visual')
     ET.SubElement(xml.find('visual'), 'global', offwidth='1280', offheight='720')
     for i, x in enumerate(BEDS):
-        ET.SubElement(world, 'geom', name=f'bed_{i}', type='box', pos=f'{x} 0 0.12', size='0.32 0.65 0.12', rgba='0.38 0.23 0.13 1')
-        ET.SubElement(world, 'geom', type='box', pos=f'{x} 0 0.245', size='0.28 0.61 0.015', rgba='0.15 0.10 0.065 1')
-        for row, y in enumerate((-.45, -.15, .15, .45)):
+        depth, height = (.45, .08) if shed else (.65, .12)
+        ET.SubElement(world, 'geom', name=f'bed_{i}', type='box', pos=f'{x} 0 {height}', size=f'.32 {depth} {height}', rgba='0.38 0.23 0.13 1')
+        soil = .17 if shed else .245
+        ET.SubElement(world, 'geom', name=f'bed_soil_{i}', type='box', pos=f'{x} 0 {soil}', size=f'.28 {depth-.04} .015', rgba='0.15 0.10 0.065 1')
+        if shed:
+            ET.SubElement(world, 'geom', name=f'harvest_edge_{i}', type='box', pos=f'{x} .56 .25', size='.22 .11 .015', rgba='.62 .46 .25 1')
+        for row, y in enumerate((-.30, -.10, .10, .30) if shed else (-.45, -.15, .15, .45)):
             for column, dx in enumerate((-.14, .14)):
-                add_crop(world, i, row * 2 + column, x + dx, y)
+                add_crop(world, i, row * 2 + column, x + dx, y, .185 if shed else .26)
     chassis = world.find("body[@name='frontbase']")
     assert chassis is not None
     mount = ET.SubElement(chassis, 'body', name='arm_mount', pos='0 0.10 0.39')
@@ -128,7 +138,7 @@ def build_model(harvest: bool = False) -> mujoco.MjModel:
             ET.SubElement(crate, 'geom', type='box', pos=f'{x} {y} .045', size=f'{sx} {sy} .045', rgba='.88 .65 .30 1')
         ET.SubElement(crate, 'site', name='box_drop', pos='0 0 .14', size='.005', rgba='0 0 0 0')
         for bed, x in enumerate(BEDS):
-            item = ET.SubElement(world, 'body', name=f'harvest_item_{bed}', mocap='true', pos=f'{x} .55 .32')
+            item = ET.SubElement(world, 'body', name=f'harvest_item_{bed}', mocap='true', pos=f'{x} {".61" if shed else ".55"} .32')
             if bed == 0:
                 ET.SubElement(item, 'geom', type='sphere', size='.035', rgba='.95 .06 .025 1')
                 ET.SubElement(item, 'geom', type='capsule', fromto='0 0 .025 0 0 .055', size='.005', rgba='.1 .4 .05 1')
@@ -140,6 +150,14 @@ def build_model(harvest: bool = False) -> mujoco.MjModel:
                 ET.SubElement(item, 'geom', type='ellipsoid', size='.023 .023 .055', rgba='1 .36 .015 1')
                 for dx in (-.015, .015):
                     ET.SubElement(item, 'geom', type='capsule', fromto=f'0 0 .04 {dx} 0 .09', size='.006', rgba='.15 .65 .04 1')
+    if robots == 2:
+        second = deepcopy(chassis)
+        for element in second.iter():
+            if 'name' in element.attrib:
+                element.set('name', 'rover2_'+element.attrib['name'])
+            if element.tag == 'geom' and element.attrib.get('rgba') == '.95 .67 .12 1':
+                element.set('rgba', '.12 .65 .95 1')
+        world.append(second)
     return mujoco.MjModel.from_xml_string(ET.tostring(xml, encoding='unicode'))
 
 
@@ -156,6 +174,13 @@ def pose(model: mujoco.MjModel, data: mujoco.MjData, t: float) -> None:
     # ASTRA faces local +Y; a Z rotation maps +Y to the path tangent.
     yaw = -heading
     data.qpos[:7] = (x, y, -.026, math.cos(yaw/2), 0, 0, math.sin(yaw/2))
+    leg_pose(model, data, t)
+    data.time = t
+    mujoco.mj_forward(model, data)
+
+
+def leg_pose(model, data, t, prefix=''):
+    """Update only this rover's leg joints; never reset a shared world."""
     for leg, offset in (('FR', 0), ('RL', 0), ('FL', math.pi), ('RR', math.pi)):
         phase = 2*math.pi*t*1.25 + offset
         forward = .035 * math.cos(phase)
@@ -166,9 +191,7 @@ def pose(model: mujoco.MjModel, data: mujoco.MjData, t: float) -> None:
         hip = math.atan2(forward, down) - math.acos(np.clip((a*a+length*length-b*b)/(2*a*length), -1, 1))
         sign = -1 if leg.endswith('L') else 1
         for name, value in (('femur', hip), ('tibia', knee)):
-            data.qpos[model.joint(f'{leg}_j_{name}').qposadr[0]] = value * sign
-    data.time = t
-    mujoco.mj_forward(model, data)
+            data.qpos[model.joint(f'{prefix}{leg}_j_{name}').qposadr[0]] = value * sign
 
 
 def main() -> None:

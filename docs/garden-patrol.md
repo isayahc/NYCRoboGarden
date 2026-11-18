@@ -48,10 +48,13 @@ The empty `lower_arm_link_collision.stl` is restored byte-for-byte from `viam-de
 
 ## Server-driven harvesting mission
 
+This is the explicit animation mode. The default server now waits for assigned
+tasks; see [the Forma agent world](agent-world.md).
+
 From the repository root, after installing `requirements-simulation.txt`:
 
 ```bash
-python -m simulation.server
+python -m simulation.server --scripted-demo
 ```
 
 Open http://127.0.0.1:8080 in a WebGL-capable browser. Three.js renders the actual

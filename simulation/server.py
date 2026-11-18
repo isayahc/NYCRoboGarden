@@ -1,10 +1,11 @@
-"""Run a shared harvest mission and stream poses to a browser-rendered 3D viewer."""
+"""Serve a task-driven garden world, or opt into the scripted harvest demo."""
 from __future__ import annotations
 
 import argparse
 from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
 import re
 import threading
@@ -193,11 +194,24 @@ def main() -> None:
     parser.add_argument('--host', default='127.0.0.1')
     parser.add_argument('--port', type=int, default=8080)
     parser.add_argument('--fps', type=int, default=30, help='Server pose update rate (browser renders at display refresh rate)')
-    parser.add_argument('--output', type=Path, default=Path('data/generated/farm-mission'))
+    parser.add_argument('--output', type=Path)
+    parser.add_argument('--scripted-demo', action='store_true', help='Run the original looping harvest animation instead of idle task control')
+    parser.add_argument('--task-worker', type=Path, default=os.environ.get('FORMA_TASK_WORKER'), help='OpenForma task_worker.mjs path (or FORMA_TASK_WORKER)')
+    parser.add_argument('--env-file', type=Path, action='append', default=[], help='Additional worker credential environment file')
     args = parser.parse_args()
     if args.fps <= 0:
         parser.error('--fps must be positive')
-    runtime = MissionRuntime(args.output, args.fps)
+    if not args.scripted_demo:
+        try:
+            import uvicorn
+            from simulation.agent_server import create_app
+        except ImportError as error:
+            parser.error(f'Agent mode needs Forma control dependencies: {error}. See the README, or use --scripted-demo.')
+        app = create_app(worker=args.task_worker, env_files=args.env_file, output=args.output, fps=args.fps)
+        print(f'Garden agents standing by: http://{args.host}:{args.port}', flush=True)
+        uvicorn.run(app, host=args.host, port=args.port, log_level='warning')
+        return
+    runtime = MissionRuntime(args.output or Path('data/generated/farm-mission'), args.fps)
     with ThreadingHTTPServer((args.host, args.port), handler_for(runtime)) as server:
         runtime.thread.start()
         try:

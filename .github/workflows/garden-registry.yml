@@ -75,3 +75,27 @@ jobs:
       - run: python -m unittest discover -s tests -p test_farm_mission.py -v
       - run: python -m unittest discover -s tests -p test_harvest_mission.py -v
       - run: python -m unittest discover -s tests -p test_browser_scene.py -v
+  agent-world:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: garden
+      - uses: actions/checkout@v4
+        with:
+          repository: Mapped-Assembly/OpenForma
+          ref: 0c2a2cff56e8e29f2f04576633a4ad67a5994492
+          path: forma
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install garden and shared control runtime
+        working-directory: garden
+        run: python -m pip install -r requirements-simulation.txt -e '../forma[control]' httpx
+      - name: Standby, feedback, Stop and recovery (no model credentials)
+        working-directory: garden
+        run: |
+          python -c 'from simulation.agent_server import create_app'
+          python -m unittest discover -s tests -p test_agent_world.py -v
+          python -m unittest discover -s tests -p test_harvest_actions.py -v
+          python -m unittest discover -s tests -p test_garden_fleet.py -v

@@ -7,6 +7,8 @@ const viewport = $('viewport');
 const nodes = new Map();
 const frames = [];
 let latest = null, clockOffset = null, follow = true, lastReceived = 0;
+let selectedMachine = localStorage.getItem('garden-rover-selection') || 'garden-rover';
+window.addEventListener('garden-select', event => {selectedMachine=event.detail;});
 let received = 0, rendered = 0, meterStart = performance.now();
 
 async function getJSON(url) {
@@ -43,6 +45,10 @@ function primitive(kind, size) {
 }
 
 function status(state) {
+  if (state.mode === 'agent') {
+    window.dispatchEvent(new CustomEvent('garden-state', {detail:state}));
+    return;
+  }
   $('phase').textContent = state.active_crop ? `${state.phase} · ${state.active_crop}` : state.phase;
   $('box').textContent = `Collection box: ${state.box_count||0} / 3`;
   $('cycle').textContent = `Cycle ${state.cycle||1} · continuous harvest`;
@@ -76,6 +82,10 @@ function receive(state) {
   status(state);
 }
 
+window.gardenWorld = Object.freeze({get state(){return latest ? structuredClone(latest) : null;},
+  get selectedState(){return latest ? structuredClone(latest.machines?.find(machine=>machine.machine_id===selectedMachine) || latest) : null;},
+  position: id => nodes.get(id)?.position.toArray() || null});
+
 async function start() {
   const renderer = new THREE.WebGLRenderer({antialias:true, powerPreference:'high-performance'});
   let renderScale = Math.min(devicePixelRatio, 1.25), slowWindows = 0;
@@ -107,11 +117,12 @@ async function start() {
     $('overview').setAttribute('aria-pressed', String(!value));
   };
   controls.addEventListener('start', () => setFollow(false));
+  window.addEventListener('garden-select', () => setFollow(true));
   $('follow').onclick = () => setFollow(true);
   $('overview').onclick = () => {
     setFollow(false);
-    camera.position.set(4, 5, 4);
-    controls.target.set(0, 0, .2);
+    camera.position.set(latest?.mode === 'agent' ? -4 : 4, latest?.mode === 'agent' ? 6.5 : 5, latest?.mode === 'agent' ? 5 : 4);
+    controls.target.set(latest?.mode === 'agent' ? .5 : 0, latest?.mode === 'agent' ? 1 : 0, .2);
     controls.update();
   };
   new ResizeObserver(() => {
@@ -189,6 +200,7 @@ async function start() {
         const x=a.transforms[i], y=b.transforms[i];
         if (!y || x[0]!==y[0]) continue;
         const object=nodes.get(x[0]);
+        if (!object) continue; // A restarted server may have a newer scene until reload.
         p0.fromArray(x,1); p1.fromArray(y,1);
         q0.fromArray(x,4); q1.fromArray(y,4);
         // Produce resets at cycle boundaries rather than flying backward into beds.
@@ -197,12 +209,15 @@ async function start() {
         object.quaternion.copy(q0).slerp(q1,t);
       }
       if (follow) {
-        if (b.active_bed!==null) {
-          focus.fromArray(a.focus).lerp(p1.fromArray(b.focus),blend);
-          destination.copy(focus).add(p0.set(1.05,1.2,.9));
+        const selectedB=b.machines?.find(machine=>machine.machine_id===selectedMachine) || b;
+        const selectedA=a.machines?.find(machine=>machine.machine_id===selectedMachine) || a;
+        if (selectedB.active_bed!==null || selectedB.unloading) {
+          focus.fromArray(selectedA.focus).lerp(p1.fromArray(selectedB.focus),blend);
+          destination.copy(focus).add(selectedB.unloading ? p0.set(-.3,-1.6,1.1) :
+            b.mode === 'agent' ? p0.set(-1.15,1.3,1.0) : p0.set(1.05,1.2,.9));
         } else {
-          focus.set(0,0,.2);
-          destination.set(4,5,4);
+          focus.set(b.mode === 'agent' ? .5 : 0,b.mode === 'agent' ? 1 : 0,.2);
+          destination.set(b.mode === 'agent' ? -4 : 4,b.mode === 'agent' ? 6.5 : 5,b.mode === 'agent' ? 5 : 4);
         }
         const ease=1-Math.exp(-3*dt);
         controls.target.lerp(focus,ease);
