@@ -75,7 +75,7 @@ class AgentWorldTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.agent.calls, 0)
         scene = (await self.client.get('/api/scene')).json()
         self.assertTrue(scene)
-        self.assertIn('A garden that waits', (await self.client.get('/')).text)
+        self.assertIn('id="viewport"', (await self.client.get('/')).text)
 
     async def test_inspection_uses_feedback_and_stays_at_goal_then_next_task_returns(self):
         action = 'inspect_bed_3'

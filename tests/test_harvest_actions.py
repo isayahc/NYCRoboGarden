@@ -6,6 +6,7 @@ try:
     import numpy as np
     from forma_core.control import MachineRegistry
     from simulation.garden_machine import GardenMachine
+    from simulation.garden_patrol import CROP_BOTTOM_EXTENTS
 except ImportError:
     GardenMachine = None
 
@@ -70,7 +71,7 @@ class HarvestActionTests(unittest.TestCase):
         for bed in range(3):
             local = self.adapter.data.xmat[self.adapter.box].reshape(3, 3).T @ (
                 self.adapter.data.mocap_pos[self.adapter.items[bed]]-self.adapter.data.xpos[self.adapter.box])
-            np.testing.assert_allclose(local, [-.07+bed*.07, 0, .045], atol=1e-9)
+            np.testing.assert_allclose(local, [-.14+bed*.14, 0, .012+CROP_BOTTOM_EXTENTS[bed]], atol=1e-9)
         for bed in (1, 2, 3):
             for step in ('dock_to_unload', 'above_basket', 'retrieve', 'lift_from_basket',
                          'above_storage', 'lower_to_storage', 'release_storage', 'clear_storage'):
@@ -134,7 +135,7 @@ class HarvestActionTests(unittest.TestCase):
         self.ticks(100)
         np.testing.assert_array_equal(before, self.adapter.data.qpos)
 
-    def test_sampled_arm_path_clears_shallow_bed_and_harvest_edge(self):
+    def test_sampled_arm_path_clears_shallow_bed(self):
         model = self.adapter.model
         scratch = mujoco.MjData(model)
         arm_geoms = []
@@ -174,7 +175,7 @@ class HarvestActionTests(unittest.TestCase):
                     for geom in arm_geoms:
                         points = local_points[geom] @ scratch.geom_xmat[geom].reshape(3, 3).T + scratch.geom_xpos[geom]
                         bounds[geom] = points.min(axis=0), points.max(axis=0)
-                    for obstacle in (model.geom(f'bed_{bed}').id, model.geom(f'bed_soil_{bed}').id, model.geom(f'harvest_edge_{bed}').id):
+                    for obstacle in (model.geom(f'bed_{bed}').id, model.geom(f'bed_soil_{bed}').id):
                         for geom in arm_geoms:
                             low, high = bounds[geom]
                             center, size = scratch.geom_xpos[obstacle], model.geom_size[obstacle]
@@ -184,7 +185,7 @@ class HarvestActionTests(unittest.TestCase):
                             if distance < minimum:
                                 minimum = distance
                                 closest = (bed, model.body(int(model.geom_bodyid[geom])).name, model.geom(obstacle).name, segment, fraction, scratch.site_xpos[self.adapter.ik.tcp].tolist())
-            self.assertEqual(model.geom(f'bed_{bed}').size[1], .45)
+            self.assertEqual(model.geom(f'bed_{bed}').size[1], .10)
         self.assertGreater(minimum, .005, f'Sampled arm-to-bed clearance: {minimum*1000:.2f} mm; {closest}')
 
 

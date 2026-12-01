@@ -81,18 +81,24 @@ returning home explicitly; otherwise completion leaves the robot at its last pos
 
 ### Picking and the charging shed
 
-Each bed has **one pickable vegetable** at its edge, alongside eight decorative
-plants. Agent-world beds are 90 cm deep rather than the demo's 130 cm, with a
-18.5 cm soil surface instead of 26 cm. An exposed, rim-free harvest edge brings
-the crop 6 cm closer to the rover, at `[bed_x, 610, 320]` mm. The rover stays in
+Each bed has **one pickable vegetable** planted in its central opening, alongside four
+decorative plants in a single accessible row. Agent-world beds are 90 cm wide
+and 20 cm deep, with a 25 cm soil surface. Plants sit at Y610 mm with X offsets
+−320, −170, +170 and +320 mm from the bed center; the rover can align with each
+plant along the aisle instead of reaching over a rear row. Observations include
+plant positions and their corresponding aisle access waypoints. There are no
+pickup platforms: the tomato grows on a persistent stem, the full-sized lettuce
+sits at soil level, and the carrot root starts underground and emerges on lifting.
+Grasp points are `[bed_x, 610, 370]` mm for the tomato and
+`[bed_x, 610, 320]` mm for lettuce and carrot. The rover stays in
 the north aisle at Y960 mm. For bed N, the agent uses
 `inspect_bed_N` → `approach_bed_N` → `pick_bed_N` → `lift_bed_N` →
 `carry_to_box` → `deposit_bed_N`. Joint-limited IK supplies the poses; Forma moves
 the joints and verifies carrying, raised height, and boxed feedback.
 
-Approach opens the fingers above the exposed edge before descending. Lift
+Approach opens the fingers above the planted crop before descending. Lift
 retraces the same IK branch. Sampled arm/bed clearance tests include the soil,
-edge, gripper opening/closing, and approach from both stowed and basket poses.
+gripper opening/closing, and approach from both stowed and basket poses.
 This is a sampled kinematic clearance check, not continuous collision avoidance.
 
 Closing the fingers near an available item attaches it to the tool in simulation.
@@ -108,7 +114,10 @@ and deposit. Harvested crops do not respawn or increment the count a second time
 The rover's basket is a **transport container**, not permanent storage. Three
 color-coded bins at the shed's open loading counter are the destination:
 tomatoes (red), lettuce (green), carrots (orange). Their centers are
-`[1980,610,320]`, `[2320,610,320]`, and `[2660,610,320]` mm. The south shed rails
+`[1980,610,300]`, `[2320,610,352]`, and `[2660,610,390]` mm at the crop-specific
+release heights. Release and basket-slot heights account for each crop's full
+geometry so the roots and leaves do not sink through the container floors.
+The transport basket is widened to fit the full-sized crops. The south shed rails
 are removed at the counter so the arm can reach without crossing a wall.
 
 After transporting boxed crop N, the agent uses:

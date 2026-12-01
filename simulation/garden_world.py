@@ -2,7 +2,7 @@
 import mujoco
 import numpy as np
 
-from simulation.garden_patrol import build_model, leg_pose, BEDS
+from simulation.garden_patrol import build_model, leg_pose, BEDS, CROP_BOTTOM_EXTENTS
 from simulation.garden_home import HOME_MM, FLEET_HOMES_MM, STORAGE_POINTS
 
 
@@ -15,6 +15,9 @@ class GardenWorld:
         self.items = [int(self.model.body(f'harvest_item_{b}').mocapid[0]) for b in range(len(BEDS))]
         self.sources = [self.data.mocap_pos[item].copy() for item in self.items]
         self.storage = np.array(STORAGE_POINTS)
+        for bed, extent in enumerate(CROP_BOTTOM_EXTENTS):
+            floor = self.model.geom(f'storage_bin_{bed}_floor')
+            self.storage[bed, 2] = float(floor.pos[2] + floor.size[2]) + extent
         self.produce = ['available'] * len(BEDS)
         self.owners = [None] * len(BEDS)
         self.crop_reservations = [None] * len(BEDS)

@@ -6,6 +6,8 @@ try:
     import mujoco
     import numpy as np
     from simulation.garden_patrol import BEDS, PERIOD, build_model, pose, route
+    from simulation.garden_patrol import ACCESSIBLE_PLANT_OFFSETS, leg_pose
+    from simulation.arm_kinematics import ArmKinematics
 except ImportError:
     mujoco = None
 
@@ -13,6 +15,54 @@ except ImportError:
 @unittest.skipIf(mujoco is None, 'Install requirements-simulation.txt for model checks')
 class PatrolTests(unittest.TestCase):
     """Check model assembly, attachment, route closure and obstacle separation."""
+
+    def test_both_arms_reach_every_plant_from_the_aisle(self):
+        model = build_model(harvest=True, shed=True, robots=2)
+        data = mujoco.MjData(model)
+        # Actual crop features: both tomato fruit centers, lettuce crown and
+        # carrot shoulder. Approach from above before descending to each target.
+        crop_targets = (((.045, .025, .12), (-.045, .025, .23)),
+                        ((0, 0, .07),), ((0, 0, .005),))
+        for prefix in ('', 'rover2_'):
+            ik = ArmKinematics(model, prefix)
+            root = int(model.joint(prefix+'root').qposadr[0])
+            for bed in range(3):
+                for plant in range(len(ACCESSIBLE_PLANT_OFFSETS)):
+                    for offset in crop_targets[bed]:
+                        with self.subTest(rover=prefix, bed=bed, plant=plant, offset=offset):
+                            mujoco.mj_resetData(model, data)
+                            mujoco.mj_forward(model, data)
+                            target = data.xpos[model.body(f'crop_{bed}_{plant}').id] + offset
+                            self.assertTrue(-1.5 <= target[0] <= 2.8)
+                            leg_pose(model, data, 0, prefix)
+                            data.qpos[root:root+7] = (target[0], .96, -.026, 0, 0, 0, 1)
+                            q = ik.solve(data, target + [0, 0, .18], np.zeros(5))
+                            q = ik.solve(data, target, q)
+                            self.assertLess(np.linalg.norm(data.site_xpos[ik.tcp]-target), .003)
+                            self.assertTrue(np.all(q >= ik.limits[:, 0]))
+                            self.assertTrue(np.all(q <= ik.limits[:, 1]))
+
+    def test_harvestable_crops_are_planted_at_full_scale(self):
+        model = build_model(harvest=True, shed=True, robots=2)
+        data = mujoco.MjData(model)
+        mujoco.mj_forward(model, data)
+        for bed in range(3):
+            self.assertEqual(mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_GEOM, f'harvest_edge_{bed}'), -1)
+            self.assertGreaterEqual(int(model.body(f'harvest_item_{bed}').mocapid[0]), 0)
+        planted = model.body('crop_1_0')
+        pickable = model.body('harvest_item_1')
+        # Leaf/crown geometry uses the same scale, not a miniature copy.
+        for offset in range(7):
+            np.testing.assert_allclose(model.geom_size[int(planted.geomadr[0])+offset],
+                                       model.geom_size[int(pickable.geomadr[0])+offset])
+        carrot = model.body('harvest_item_2')
+        root = int(carrot.geomadr[0])
+        soil = .25
+        self.assertLess(data.geom_xpos[root, 2]-model.geom_size[root, 2], soil)
+        self.assertGreater(data.geom_xpos[root, 2]+model.geom_size[root, 2], soil)
+        tomato = model.body('harvest_item_0').id
+        plant = model.body('harvest_tomato_plant').id
+        np.testing.assert_allclose(data.xpos[tomato]-data.xpos[plant], [.045, .025, .12], atol=1e-9)
 
     def test_full_loop(self) -> None:
         """Sample one patrol, verifying attachment and actual geom bounds versus beds."""

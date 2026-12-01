@@ -15,6 +15,14 @@ ROOT = Path(__file__).resolve().parents[1]
 BEDS = (-1.0, 0.0, 1.0)
 PERIOD = 36.0
 CROPS = ("Tomatoes", "Lettuce", "Carrots")
+# Agent-world beds expose one planting row to the existing north-side aisle.
+# Leave a central opening for the pickable crop and space plants along X, where
+# the rover can translate instead of reaching over another row.
+ACCESSIBLE_BED_Y = .59
+ACCESSIBLE_PLANT_Y = .61
+ACCESSIBLE_SOIL_Z = .25
+ACCESSIBLE_PLANT_OFFSETS = (-.32, -.17, .17, .32)
+CROP_BOTTOM_EXTENTS = (.035, .087, .125)
 
 
 def quaternion(rpy: str) -> str:
@@ -77,15 +85,30 @@ def build_model(harvest: bool = False, shed: bool = False, robots: int = 1) -> m
     ET.SubElement(xml, 'visual')
     ET.SubElement(xml.find('visual'), 'global', offwidth='1280', offheight='720')
     for i, x in enumerate(BEDS):
-        depth, height = (.45, .08) if shed else (.65, .12)
-        ET.SubElement(world, 'geom', name=f'bed_{i}', type='box', pos=f'{x} 0 {height}', size=f'.32 {depth} {height}', rgba='0.38 0.23 0.13 1')
-        soil = .17 if shed else .245
-        ET.SubElement(world, 'geom', name=f'bed_soil_{i}', type='box', pos=f'{x} 0 {soil}', size=f'.28 {depth-.04} .015', rgba='0.15 0.10 0.065 1')
+        width, depth, height = (.45, .10, .1175) if shed else (.32, .65, .12)
+        bed_y = ACCESSIBLE_BED_Y if shed else 0
+        ET.SubElement(world, 'geom', name=f'bed_{i}', type='box', pos=f'{x} {bed_y} {height}', size=f'{width} {depth} {height}', rgba='0.38 0.23 0.13 1')
+        soil = ACCESSIBLE_SOIL_Z - .015 if shed else .245
+        ET.SubElement(world, 'geom', name=f'bed_soil_{i}', type='box', pos=f'{x} {bed_y} {soil}', size=f'{width-.02} {depth-.02} .015', rgba='0.15 0.10 0.065 1')
         if shed:
-            ET.SubElement(world, 'geom', name=f'harvest_edge_{i}', type='box', pos=f'{x} .56 .25', size='.22 .11 .015', rgba='.62 .46 .25 1')
-        for row, y in enumerate((-.30, -.10, .10, .30) if shed else (-.45, -.15, .15, .45)):
-            for column, dx in enumerate((-.14, .14)):
-                add_crop(world, i, row * 2 + column, x + dx, y, .185 if shed else .26)
+            for plant, dx in enumerate(ACCESSIBLE_PLANT_OFFSETS):
+                add_crop(world, i, plant, x + dx, ACCESSIBLE_PLANT_Y, ACCESSIBLE_SOIL_Z)
+            if harvest and i == 0:
+                # The detachable tomato grows from this stem, rather than sitting
+                # on a display platform. The plant remains after fruit is picked.
+                plant = ET.SubElement(world, 'body', name='harvest_tomato_plant',
+                                      pos=f'{x-.045} {ACCESSIBLE_PLANT_Y-.025} {ACCESSIBLE_SOIL_Z}')
+                ET.SubElement(plant, 'geom', type='capsule', fromto='0 0 0 0 0 .32',
+                              size='.009', rgba='.18 .36 .08 1')
+                ET.SubElement(plant, 'geom', type='capsule', fromto='0 0 .16 .045 .025 .145',
+                              size='.004', rgba='.18 .36 .08 1')
+                for z, direction in ((.09, -1), (.23, 1)):
+                    ET.SubElement(plant, 'geom', type='ellipsoid', pos=f'{direction*.055} 0 {z}',
+                                  size='.065 .025 .018', rgba='.15 .44 .08 1')
+        else:
+            for row, y in enumerate((-.45, -.15, .15, .45)):
+                for column, dx in enumerate((-.14, .14)):
+                    add_crop(world, i, row * 2 + column, x + dx, y)
     chassis = world.find("body[@name='frontbase']")
     assert chassis is not None
     mount = ET.SubElement(chassis, 'body', name='arm_mount', pos='0 0.10 0.39')
@@ -133,23 +156,49 @@ def build_model(harvest: bool = False, shed: bool = False, robots: int = 1) -> m
             ET.SubElement(finger, 'joint', name=f'arm_finger_{name}', type='slide', axis=f'{sign} 0 0', range='0 .035', limited='true')
             ET.SubElement(finger, 'geom', type='box', size='.007 .014 .035', rgba='.15 .18 .2 1', mass='.005')
         crate = ET.SubElement(chassis, 'body', name='collection_box', pos='.20 -.06 .34')
-        ET.SubElement(crate, 'geom', type='box', size='.12 .10 .012', rgba='.65 .40 .17 1')
-        for x, y, sx, sy in ((-.12, 0, .008, .10), (.12, 0, .008, .10), (0, -.10, .12, .008), (0, .10, .12, .008)):
+        basket_width = .20 if shed else .12
+        ET.SubElement(crate, 'geom', type='box', size=f'{basket_width} .10 .012', rgba='.65 .40 .17 1')
+        for x, y, sx, sy in ((-basket_width, 0, .008, .10), (basket_width, 0, .008, .10),
+                             (0, -.10, basket_width, .008), (0, .10, basket_width, .008)):
             ET.SubElement(crate, 'geom', type='box', pos=f'{x} {y} .045', size=f'{sx} {sy} .045', rgba='.88 .65 .30 1')
         ET.SubElement(crate, 'site', name='box_drop', pos='0 0 .14', size='.005', rgba='0 0 0 0')
         for bed, x in enumerate(BEDS):
-            item = ET.SubElement(world, 'body', name=f'harvest_item_{bed}', mocap='true', pos=f'{x} {".61" if shed else ".55"} .32')
+            height = .37 if shed and bed == 0 else .32
+            item = ET.SubElement(world, 'body', name=f'harvest_item_{bed}', mocap='true', pos=f'{x} {".61" if shed else ".55"} {height}')
             if bed == 0:
                 ET.SubElement(item, 'geom', type='sphere', size='.035', rgba='.95 .06 .025 1')
                 ET.SubElement(item, 'geom', type='capsule', fromto='0 0 .025 0 0 .055', size='.005', rgba='.1 .4 .05 1')
             elif bed == 1:
-                for leaf in range(5):
-                    angle = leaf * 2 * math.pi / 5
-                    ET.SubElement(item, 'geom', type='ellipsoid', pos=f'{.018*math.cos(angle)} {.018*math.sin(angle)} 0', size='.027 .023 .026', rgba='.45 .85 .12 1')
+                if shed:
+                    # Same crown and leaf scale as the planted lettuces; origin
+                    # is the grasp point, 7 cm above the soil/root.
+                    for leaf in range(6):
+                        angle = leaf * math.pi / 3
+                        ET.SubElement(item, 'geom', type='ellipsoid',
+                                      pos=f'{.035*math.cos(angle)} {.035*math.sin(angle)} -.025',
+                                      size='.055 .045 .035', rgba='.34 .65 .12 1')
+                    ET.SubElement(item, 'geom', type='ellipsoid', size='.042 .042 .045', rgba='.56 .78 .22 1')
+                    ET.SubElement(item, 'geom', type='capsule', fromto='0 0 -.075 0 0 -.035',
+                                  size='.012', rgba='.56 .65 .27 1')
+                else:
+                    for leaf in range(5):
+                        angle = leaf * 2 * math.pi / 5
+                        ET.SubElement(item, 'geom', type='ellipsoid', pos=f'{.018*math.cos(angle)} {.018*math.sin(angle)} 0', size='.027 .023 .026', rgba='.45 .85 .12 1')
             else:
-                ET.SubElement(item, 'geom', type='ellipsoid', size='.023 .023 .055', rgba='1 .36 .015 1')
-                for dx in (-.015, .015):
-                    ET.SubElement(item, 'geom', type='capsule', fromto=f'0 0 .04 {dx} 0 .09', size='.006', rgba='.15 .65 .04 1')
+                if shed:
+                    # Root starts below the soil and is revealed during lifting;
+                    # the grasp point sits on the leafy crown.
+                    ET.SubElement(item, 'geom', type='ellipsoid', pos='0 0 -.065',
+                                  size='.028 .028 .06', rgba='1 .36 .025 1')
+                    for leaf in range(5):
+                        angle = leaf * 2 * math.pi / 5
+                        ET.SubElement(item, 'geom', type='capsule',
+                                      fromto=f'0 0 -.05 {.045*math.cos(angle)} {.045*math.sin(angle)} .09',
+                                      size='.008', rgba='.19 .53 .06 1')
+                else:
+                    ET.SubElement(item, 'geom', type='ellipsoid', size='.023 .023 .055', rgba='1 .36 .015 1')
+                    for dx in (-.015, .015):
+                        ET.SubElement(item, 'geom', type='capsule', fromto=f'0 0 .04 {dx} 0 .09', size='.006', rgba='.15 .65 .04 1')
     if robots == 2:
         second = deepcopy(chassis)
         for element in second.iter():

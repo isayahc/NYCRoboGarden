@@ -14,7 +14,9 @@ import numpy as np
 
 from forma_core.control.models import AxisDefinition, MachineDefinition, AxisFeedback, AdapterDiagnostics, Feedback
 from forma_core.control.package import AdapterContract, ObservationSpec, MachineAction, MachinePackage, ActionParameter, CompletionRule, ObservationCondition
-from simulation.garden_patrol import BEDS, CROPS, leg_pose
+from simulation.garden_patrol import (BEDS, CROPS, leg_pose, ACCESSIBLE_BED_Y,
+                                      ACCESSIBLE_PLANT_Y, ACCESSIBLE_SOIL_Z, ACCESSIBLE_PLANT_OFFSETS,
+                                      CROP_BOTTOM_EXTENTS)
 from simulation.garden_home import HOME_MM, FLEET_HOMES_MM, UNLOAD_Y_MM
 from simulation.arm_kinematics import ArmKinematics
 from simulation.garden_world import GardenWorld
@@ -69,7 +71,7 @@ class GardenMachine:
             leg_pose(self.model, scratch, 0., self.prefix)
             scratch.qpos[self.root:self.root+7] = (BEDS[bed], self.aisle_y_mm/1000, -.026, 0, 0, 0, 1)
             # Approach above the exposed harvest edge, descend, then retrace the
-            # same IK branch. Do not reach across the deep planting area.
+            # same IK branch through the central opening between plants.
             q = self.ik.solve(scratch, source + [0, 0, .18], np.zeros(5))
             self.lift_poses[bed] = dict(zip(self.arm, np.degrees(q).tolist()))
             q = self.ik.solve(scratch, source, q)
@@ -141,7 +143,7 @@ class GardenMachine:
 
     def _box_slot(self, bed, data=None):
         data = self.data if data is None else data
-        return data.xpos[self.box] + data.xmat[self.box].reshape(3, 3) @ np.array([-.07 + bed*.07, 0, .045])
+        return data.xpos[self.box] + data.xmat[self.box].reshape(3, 3) @ np.array([-.14 + bed*.14, 0, .012+CROP_BOTTOM_EXTENTS[bed]])
 
     def apply(self, commands, enabled):
         self.enabled = enabled
@@ -171,11 +173,15 @@ class GardenMachine:
             produce=[dict(bed=i+1, crop=CROPS[i], status=status, owner=self.world.owners[i], reserved_by=self.world.crop_reservations[i], position_mm=(self.data.mocap_pos[self.items[i]]*1000).tolist()) for i, status in enumerate(self.produce)],
             peers=[dict(machine_id=key, base_mm=(other.data.qpos[other.root:other.root+2]*1000).tolist(), home_mm=list(other.home_mm)) for key, other in self.world.adapters.items() if key != self.machine_id],
             waiting_for=self.world.waiting.get(self.machine_id),
-            beds=[dict(bed=i+1, crop=crop, center_mm=[x*1000, 0., 170.],
+            beds=[dict(bed=i+1, crop=crop, center_mm=[x*1000, ACCESSIBLE_BED_Y*1000, ACCESSIBLE_SOIL_Z*1000],
                        harvest_edge_mm=(self.sources[i]*1000).tolist(),
                        inspection_waypoint_mm=[x*1000, self.aisle_y_mm],
                        pickable_remaining=int(self.produce[i] == 'available'), harvest_status=self.produce[i], reserved_by=self.world.crop_reservations[i],
-                       plant_count=8, source='fictional scene definition')
+                       plant_count=len(ACCESSIBLE_PLANT_OFFSETS),
+                       plant_positions_mm=[[(x+dx)*1000, ACCESSIBLE_PLANT_Y*1000, ACCESSIBLE_SOIL_Z*1000]
+                                           for dx in ACCESSIBLE_PLANT_OFFSETS],
+                       plant_access_waypoints_mm=[[(x+dx)*1000, self.aisle_y_mm] for dx in ACCESSIBLE_PLANT_OFFSETS],
+                       source='fictional scene definition')
                   for i, (x, crop) in enumerate(zip(BEDS, CROPS))])
         result.update({f'at_bed_{i+1}': bool(np.linalg.norm(xy-[x*1000, self.aisle_y_mm]) < 5)
                        for i, x in enumerate(BEDS)})
