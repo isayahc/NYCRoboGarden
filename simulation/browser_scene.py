@@ -72,13 +72,30 @@ class BrowserScene:
                         break
                     target *= 2
                 self.meshes[mesh_id] = struct.pack('<II', vn, fn) + vertices.tobytes() + faces.tobytes()
-        self.document = dict(version=1, up='Z', geometries=geometries,
+        cameras = []
+        self.camera_bodies = set()
+        for prefix, machine_id in (('', 'garden-rover'), ('rover2_', 'garden-rover-2')):
+            for kind, body_name, position, target, up in (
+                ('front', 'frontbase', [0, .28, .30], [0, 1.28, .30], [0, 0, 1]),
+                ('arm', 'arm_tool', [.045, 0, 0], [0, 0, .16], [0, 1, 0]),
+            ):
+                body_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, prefix + body_name)
+                if body_id < 0:
+                    continue
+                self.camera_bodies.add(body_id)
+                # Negative IDs distinguish body-frame anchors from visible geometry.
+                cameras.append(dict(machine_id=machine_id, kind=kind, anchor_id=-body_id,
+                                    anchor_position=data.xpos[body_id].tolist(),
+                                    anchor_quaternion=quaternion(data.xmat[body_id]),
+                                    position=position, target=target, up=up))
+        self.document = dict(version=1, up='Z', geometries=geometries, cameras=cameras,
                              meshes={str(i): f'/assets/mesh/{i}.bin?v={sha256(blob).hexdigest()[:12]}' for i, blob in self.meshes.items()})
         self.mount = model.body('arm_mount').id
         self.tool = model.site('arm_tcp').id
 
     def poses(self, data):
-        return [[i, *data.geom_xpos[i].tolist(), *quaternion(data.geom_xmat[i])] for i in self.dynamic]
+        return ([[i, *data.geom_xpos[i].tolist(), *quaternion(data.geom_xmat[i])] for i in self.dynamic]
+                + [[-i, *data.xpos[i].tolist(), *quaternion(data.xmat[i])] for i in sorted(self.camera_bodies)])
 
     def focus(self, data):
         return ((data.xpos[self.mount] + data.site_xpos[self.tool]) / 2).tolist()

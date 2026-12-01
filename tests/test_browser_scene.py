@@ -51,6 +51,8 @@ class BrowserSceneTests(unittest.TestCase):
             self.mission.update(data, elapsed)
             for row in exported.poses(data):
                 geom = row[0]
+                if geom < 0:
+                    continue
                 np.testing.assert_allclose(row[1:4], data.geom_xpos[geom])
                 q = np.array([row[7], *row[4:7]])
                 matrix = np.empty(9)
@@ -103,3 +105,31 @@ class BrowserSceneTests(unittest.TestCase):
                         runtime.changed.notify_all()
                     server.shutdown()
                     thread.join()
+
+    def test_rover_camera_mounts_follow_body_frames(self):
+        model = build_model(harvest=True, robots=2)
+        data = mujoco.MjData(model)
+        mujoco.mj_forward(model, data)
+        exported = BrowserScene(model, data)
+        cameras = exported.document['cameras']
+        self.assertEqual({(c['machine_id'], c['kind']) for c in cameras},
+                         {(rover, kind) for rover in ('garden-rover', 'garden-rover-2')
+                          for kind in ('front', 'arm')})
+        # Move both chassis and articulate an arm after exporting the fixed mounts.
+        for prefix in ('', 'rover2_'):
+            root = int(model.joint(prefix+'root').qposadr[0])
+            data.qpos[root:root+3] += [.2, -.3, .1]
+            data.qpos[root+3:root+7] = [np.cos(.3), 0, 0, np.sin(.3)]
+        data.qpos[int(model.joint('arm_1').qposadr[0])] += .2
+        mujoco.mj_forward(model, data)
+        for camera in cameras:
+            prefix = '' if camera['machine_id'] == 'garden-rover' else 'rover2_'
+            body = model.body(prefix + ('frontbase' if camera['kind'] == 'front' else 'arm_tool')).id
+            pose = next(row for row in exported.poses(data) if row[0] == camera['anchor_id'])
+            rotation = np.empty(9)
+            x, y, z, w = pose[4:]
+            mujoco.mju_quat2Mat(rotation, np.array([w, x, y, z]))
+            np.testing.assert_allclose(rotation.reshape(3, 3),
+                                       data.xmat[body].reshape(3, 3), atol=1e-10)
+            np.testing.assert_allclose(pose[1:4],
+                                       data.xpos[body], atol=1e-10)

@@ -173,6 +173,41 @@ async function start() {
     geometries.forEach(geometry => geometry.dispose());
   }
   receive(await getJSON('/api/state'));
+  // Share one small WebGL renderer across all four feeds rather than duplicating
+  // the scene and mesh buffers in a renderer for every camera.
+  const cameraFeeds = [];
+  for (const mount of description.cameras || []) {
+    const canvas = $(`camera-${mount.machine_id}-${mount.kind}`);
+    if (!canvas) continue;
+    const anchor = new THREE.Group();
+    anchor.position.fromArray(mount.anchor_position);
+    anchor.quaternion.fromArray(mount.anchor_quaternion);
+    const mountedCamera = new THREE.PerspectiveCamera(75, 16/9, .008, 100);
+    mountedCamera.position.fromArray(mount.position);
+    mountedCamera.up.fromArray(mount.up);
+    mountedCamera.lookAt(new THREE.Vector3().fromArray(mount.target));
+    anchor.add(mountedCamera);
+    scene.add(anchor);
+    nodes.set(mount.anchor_id, anchor);
+    cameraFeeds.push({camera:mountedCamera, context:canvas.getContext('2d')});
+  }
+  let feedRenderer = null, lastCameraFrame = -Infinity;
+  function renderCameraFeeds(now) {
+    if (!cameraFeeds.length || !$('camera-hud')?.open || document.hidden || now-lastCameraFrame < 100) return;
+    if (!feedRenderer) {
+      feedRenderer = new THREE.WebGLRenderer({antialias:false});
+      feedRenderer.setSize(480, 270);
+      feedRenderer.outputColorSpace = renderer.outputColorSpace;
+      feedRenderer.toneMapping = renderer.toneMapping;
+      feedRenderer.toneMappingExposure = renderer.toneMappingExposure;
+    }
+    for (const feed of cameraFeeds) {
+      if (feed.context.canvas.parentElement.hidden) continue;
+      feedRenderer.render(scene, feed.camera);
+      feed.context.drawImage(feedRenderer.domElement, 0, 0);
+    }
+    lastCameraFrame = now;
+  }
   const raycaster = new THREE.Raycaster(), pointer = new THREE.Vector2();
   let press = null;
   renderer.domElement.addEventListener('pointerdown', event => {
@@ -249,6 +284,7 @@ async function start() {
     }
     controls.update();
     renderer.render(scene,camera);
+    renderCameraFeeds(now);
     rendered++;
     if (now-meterStart>=1000) {
       const seconds=(now-meterStart)/1000;

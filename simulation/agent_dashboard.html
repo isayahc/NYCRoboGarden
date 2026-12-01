@@ -9,6 +9,11 @@
 /* The scene owns the screen; HUDs float above it. */
 html,body{width:100%;height:100%;overflow:hidden}main{max-width:none;margin:0;padding:0}#viewport{position:fixed;inset:0;width:100%;height:100dvh;min-height:0;border-radius:0}.hud{position:fixed;z-index:3;margin:0;background:#10241be8;border:1px solid #557b5970;border-radius:12px;box-shadow:0 8px 30px #0004;max-height:calc(100dvh - 32px);overflow:auto;backdrop-filter:blur(12px)}.hud>summary{padding:12px 16px;font-size:14px;font-weight:650;user-select:none}.hud-content{padding:0 16px 16px}.hud-content>h1{font-size:20px}.hud-content>p{margin:8px 0}.status-hud{top:16px;left:16px;width:min(340px,calc(100vw - 400px))}.agent-hud{top:16px;right:16px;width:350px}.world-hud{bottom:16px;left:16px;width:min(540px,calc(100vw - 400px));max-height:42dvh}.hud:not([open]){width:auto}.hud #overlay{position:static;background:none;padding:0;pointer-events:auto}.toolbar{margin:12px 0 0;gap:8px}.toolbar small{width:100%}#performance{margin-left:0}#beds{gap:6px}#beds p{padding:8px;margin:4px 0}.badge{margin-left:8px}button:focus-visible,summary:focus-visible,select:focus-visible{outline:2px solid #b9e38e;outline-offset:3px}#loading{z-index:4}
 @media(max-width:700px){.status-hud{top:8px;left:8px;width:calc(50vw - 12px);max-height:40dvh}.agent-hud{top:8px;right:8px;width:calc(50vw - 12px);max-height:calc(100dvh - 16px)}.world-hud{bottom:8px;left:8px;width:calc(50vw - 12px);max-height:45dvh}.hud>summary{padding:10px;font-size:12px}.hud-content{padding:0 10px 10px}.buttons{flex-wrap:wrap}.buttons button{min-width:100px}.hud-content>h1{font-size:16px}}
+.camera-hud{bottom:16px;left:16px;width:min(620px,calc(100vw - 400px));max-height:48dvh}.camera-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.camera-grid figure{margin:0;min-width:0}.camera-grid figcaption{font-size:12px;margin-bottom:5px;color:#bbccb8}.camera-grid canvas{width:100%;height:auto;aspect-ratio:16/9;border:1px solid #557b59;border-radius:6px;background:#182820}.camera-note{font-size:11px;margin:8px 0 0}#world-hud{position:static;width:auto;max-height:none;box-shadow:none;border:0;background:none;margin-top:12px}#world-hud>summary{padding:6px 0}
+@media(max-width:700px){.camera-hud{bottom:8px;left:8px;width:calc(50vw - 12px);max-height:52dvh}.camera-grid{grid-template-columns:1fr}}
+.hud-dock{position:fixed;z-index:3;left:16px;right:16px;bottom:16px;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) 350px;gap:12px;align-items:end;pointer-events:none}.hud-dock>.hud{position:static;width:auto;max-height:65dvh;pointer-events:auto;min-width:0}.camera-grid [hidden]{display:none}.camera-hud label{margin-top:0}.camera-hud select{margin-bottom:12px}.activity-hud #timeline{max-height:40dvh}#activity-rover{color:#b9e38e}
+@media(max-width:900px){.hud-dock{left:8px;right:8px;bottom:8px;gap:8px;grid-template-columns:repeat(3,minmax(0,1fr))}.camera-grid{grid-template-columns:1fr}}
+@media(max-width:600px){.hud-dock{display:flex;flex-direction:column;align-items:stretch;max-height:60dvh;overflow:auto;pointer-events:auto}.hud-dock>.hud{flex-shrink:0;max-height:45dvh}.camera-grid{grid-template-columns:1fr 1fr}}
 </style>
 <script type="importmap">{"imports":{"three":"/vendor/three.module.min.js"}}</script>
 </head>
@@ -21,12 +26,26 @@ html,body{width:100%;height:100%;overflow:hidden}main{max-width:none;margin:0;pa
 <p id="fleet-status" role="status">Connecting to the fleet…</p>
 <div id="overlay"><h2 id="phase">Standing by</h2><div id="connection">Connecting to world…</div></div>
 <div class="toolbar"><button id="follow" aria-pressed="true">Follow robot</button><button id="overview" aria-pressed="false">Garden overview</button><small>Click a rover to select · drag to orbit · scroll to zoom</small><small id="performance">WebGL rendering</small></div>
-</div></details>
-<details class="hud world-hud" id="world-hud"><summary>Garden inventory &amp; docks</summary><div class="hud-content">
+<details id="world-hud"><summary>Garden inventory &amp; docks</summary><div>
 <div id="beds"></div>
 <p id="home-status">Home · charging shed · mock dock</p><p id="harvest-status">Transport basket · 0 / 3 vegetables</p>
 <p id="storage-status">Destination · sorted storage bins at the shed · 0 / 3 delivered</p>
 <p class="footnote">Shared MuJoCo scene · kinematic motion and simulated vegetable attachment. The charging port is decorative; walking dynamics, grasp-contact physics and crop-health sensing are not modeled.</p>
+</div></details>
+</div></details>
+<div class="hud-dock">
+<details class="hud camera-hud" id="camera-hud" open><summary>Rover cameras</summary><div class="hud-content">
+<label for="camera-machine">Camera rover</label><select id="camera-machine"><option value="garden-rover">Amber</option><option value="garden-rover-2">Blue</option></select>
+<div class="camera-grid">
+<figure><figcaption>Amber · front</figcaption><canvas id="camera-garden-rover-front" width="480" height="270" aria-label="Amber front camera"></canvas></figure>
+<figure><figcaption>Amber · arm</figcaption><canvas id="camera-garden-rover-arm" width="480" height="270" aria-label="Amber arm camera"></canvas></figure>
+<figure><figcaption>Blue · front</figcaption><canvas id="camera-garden-rover-2-front" width="480" height="270" aria-label="Blue front camera"></canvas></figure>
+<figure><figcaption>Blue · arm</figcaption><canvas id="camera-garden-rover-2-arm" width="480" height="270" aria-label="Blue arm camera"></canvas></figure>
+</div><p class="camera-note">Virtual cameras attached to each rover · front-facing chassis and gripper views · up to 10 FPS. Collapse to pause camera rendering.</p>
+</div></details>
+<details class="hud activity-hud" id="activity-hud" open><summary>Task activity · <span id="activity-rover">Amber</span></summary><div class="hud-content">
+<p id="task-summary" role="status">No task assigned. The robot will remain still.</p>
+<ol id="timeline" aria-label="Task timeline"></ol><a id="evidence" target="_blank" rel="noreferrer" hidden>View execution evidence ↗</a>
 </div></details>
 <details class="hud agent-hud" id="agent-hud" open><summary>Garden agent <span id="agent-status" class="badge">IDLE</span></summary><div class="hud-content">
 <label for="machine">Selected rover</label><select id="machine"></select>
@@ -36,9 +55,7 @@ html,body{width:100%;height:100%;overflow:hidden}main{max-width:none;margin:0;pa
 <div class="buttons"><button id="run" class="primary" disabled>Run task</button><button id="stop" disabled>Stop selected</button></div>
 <button id="stop-all" disabled>Stop both rovers</button>
 <p id="runner-note" class="footnote"></p><p id="error" role="alert"></p>
-<p id="task-summary" role="status">No task assigned. The robot will remain still.</p>
-<ol id="timeline" aria-label="Task timeline"></ol><a id="evidence" target="_blank" rel="noreferrer" hidden>View execution evidence ↗</a>
 <p class="footnote">Each rover has its own task, basket and dock. Tasks survive browser reloads. Stop selected affects only that rover. The host coordinates shared crop claims and base-motion corridors. No background patrol or automatic repeats.</p>
-</div></details></main>
+</div></details></div></main>
 <script type="module" src="/agent.js"></script><script type="module" src="/viewer.js"></script>
 </body></html>

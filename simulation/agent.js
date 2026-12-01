@@ -19,6 +19,11 @@ function selectMachine(id) {
 }
 
 function render() {
+  $('camera-machine').value = selected;
+  $('activity-rover').textContent = selected === 'garden-rover-2' ? 'Blue' : 'Amber';
+  document.querySelectorAll('.camera-grid canvas').forEach(canvas => {
+    canvas.parentElement.hidden = !['front', 'arm'].some(kind => canvas.id === `camera-${selected}-${kind}`);
+  });
   const state=member(), task = state?.task, running = active(task), online = performance.now()-lastFrame < 2000;
   const busy=pending.has(selected);
   $('phase').textContent = `${state?.machine_name?.split(' · ')[0] || 'Garden'} · ${running ? 'working' : 'standing by'}`;
@@ -86,8 +91,9 @@ $('stop').onclick = async () => {
   catch(error){ $('error').textContent=error.message; }
 };
 $('machine').onchange=()=>selectMachine($('machine').value);
+$('camera-machine').onchange=()=>selectMachine($('camera-machine').value);
 window.addEventListener('garden-pick', event => selectMachine(event.detail));
-document.querySelectorAll('.hud').forEach(panel => {
+document.querySelectorAll('.hud, #world-hud').forEach(panel => {
   const key = `garden-hud-${panel.id}`;
   const saved = localStorage.getItem(key);
   if (saved !== null) panel.open = saved === 'true';
