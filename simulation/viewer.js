@@ -186,6 +186,67 @@ async function start() {
     mountedCamera.position.fromArray(mount.position);
     mountedCamera.up.fromArray(mount.up);
     mountedCamera.lookAt(new THREE.Vector3().fromArray(mount.target));
+    const defaultRotation = mountedCamera.quaternion.clone();
+    const aim = {yaw:0, pitch:0, fov:75};
+    const aimRotation = new THREE.Quaternion();
+    const applyAim = () => {
+      aim.pitch = THREE.MathUtils.clamp(aim.pitch, -Math.PI*.45, Math.PI*.45);
+      aim.yaw = THREE.MathUtils.euclideanModulo(aim.yaw+Math.PI, Math.PI*2)-Math.PI;
+      aim.fov = THREE.MathUtils.clamp(aim.fov, 25, 110);
+      aimRotation.setFromEuler(new THREE.Euler(aim.pitch, aim.yaw, 0, 'YXZ'));
+      mountedCamera.quaternion.copy(defaultRotation).multiply(aimRotation);
+      mountedCamera.fov = aim.fov;
+      mountedCamera.updateProjectionMatrix();
+    };
+    canvas.tabIndex = 0;
+    canvas.title = 'Drag to aim · scroll to zoom · double-click or Home to reset';
+    canvas.setAttribute('aria-label', `${canvas.getAttribute('aria-label')}. Use arrow keys to aim, plus/minus to zoom, Home to reset.`);
+    canvas.style.cursor = 'grab';
+    let cameraDrag = null;
+    canvas.addEventListener('pointerdown', event => {
+      if (!event.isPrimary || event.button !== 0) return;
+      cameraDrag = {id:event.pointerId, x:event.clientX, y:event.clientY};
+      canvas.setPointerCapture(event.pointerId);
+      canvas.focus({preventScroll:true});
+      canvas.style.cursor = 'grabbing';
+      event.preventDefault();
+    });
+    canvas.addEventListener('pointermove', event => {
+      if (!cameraDrag || cameraDrag.id !== event.pointerId) return;
+      const scale = THREE.MathUtils.degToRad(aim.fov)/Math.max(canvas.clientHeight, 1);
+      aim.yaw -= (event.clientX-cameraDrag.x)*scale;
+      aim.pitch -= (event.clientY-cameraDrag.y)*scale;
+      cameraDrag.x = event.clientX; cameraDrag.y = event.clientY;
+      applyAim();
+    });
+    const endCameraDrag = event => {
+      if (!cameraDrag || cameraDrag.id !== event.pointerId) return;
+      cameraDrag = null;
+      canvas.style.cursor = 'grab';
+      if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+    };
+    for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(name, endCameraDrag);
+    canvas.addEventListener('wheel', event => {
+      event.preventDefault();
+      aim.fov += Math.sign(event.deltaY)*3;
+      applyAim();
+    }, {passive:false});
+    const resetCamera = () => { Object.assign(aim, {yaw:0, pitch:0, fov:75}); applyAim(); };
+    canvas.addEventListener('dblclick', resetCamera);
+    canvas.addEventListener('keydown', event => {
+      switch (event.key) {
+        case 'ArrowLeft': aim.yaw += .05; break;
+        case 'ArrowRight': aim.yaw -= .05; break;
+        case 'ArrowUp': aim.pitch += .05; break;
+        case 'ArrowDown': aim.pitch -= .05; break;
+        case '+': case '=': aim.fov -= 3; break;
+        case '-': aim.fov += 3; break;
+        case 'Home': resetCamera(); break;
+        default: return;
+      }
+      event.preventDefault();
+      applyAim();
+    });
     anchor.add(mountedCamera);
     scene.add(anchor);
     nodes.set(mount.anchor_id, anchor);
