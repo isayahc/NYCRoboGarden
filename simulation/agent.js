@@ -5,14 +5,13 @@ const pending = new Set(), drafts = new Map();
 const active = task => task && ['starting','running'].includes(task.status);
 
 const member = () => latest?.machines?.find(machine => machine.machine_id === selected) || latest;
-function saveDraft() { drafts.set(selected, {goal:$('goal').value, model:$('model').value}); }
+function saveDraft() { drafts.set(selected, {goal:$('goal').value}); }
 function selectMachine(id) {
   if (id === selected || !latest?.machines?.some(machine => machine.machine_id === id)) return;
   saveDraft(); selected=id; localStorage.setItem('garden-rover-selection',id);
   $('machine').value=id;
   const draft=drafts.get(id), state=member();
   $('goal').value=draft?.goal || (active(state?.task) ? state.task.goal : '');
-  $('model').value=draft?.model || '';
   $('error').textContent='';
   window.dispatchEvent(new CustomEvent('garden-select',{detail:id}));
   render();
@@ -31,9 +30,10 @@ function render() {
   $('run').disabled = busy || running || !online || !state?.runner.available;
   $('stop').disabled = !running || !online;
   $('stop-all').disabled = !latest?.active_tasks || !online;
-  for (const id of ['goal','model']) $(id).disabled = busy || running;
+  $('goal').disabled = busy || running;
   document.querySelectorAll('[data-goal]').forEach(button => button.disabled = busy || running);
-  $('runner-note').textContent = state?.runner.available ? 'Independent rover task · host-managed heartbeat · idle uses no model calls' : state?.runner.message || 'Connecting…';
+  $('runner-note').textContent = state?.runner.available ? '' : state?.runner.message || 'Connecting…';
+  $('runner-note').hidden = Boolean(state?.runner.available);
   $('fleet-status').textContent = (latest?.machines || []).map(machine=>`${machine.machine_name.split(' · ').slice(0,2).join(' · ')}: ${active(machine.task) ? 'working' : 'idle'}`).join('  /  ');
   $('home-status').textContent = `${state?.machine_name?.split(' · ')[0] || 'Rover'} home · shed dock · ${state?.home?.charging === 'mock-connected' ? 'mock-connected' : 'away'}`;
   $('harvest-status').textContent = `Selected rover basket · ${state?.box_count || 0} / 3 vegetables${state?.carried_bed ? ` · holding crop from bed ${state.carried_bed}` : ''}`;
@@ -41,15 +41,12 @@ function render() {
   const key = selected+':'+(task ? `${task.task_id}:${task.revision}` : 'none');
   if (revision === key) return;
   revision = key;
-  $('task-summary').textContent = task ? `${state.task_from_previous_world ? 'Previous run · ' : ''}${task.status.toUpperCase()}: ${task.summary || task.reason || task.goal}` : 'No task assigned to this rover. It will remain still.';
   $('timeline').replaceChildren(...(task?.events || []).slice(-20).map(event => {
     const li = document.createElement('li'), time = document.createElement('time'), message = document.createElement('span');
     time.textContent = new Date(event.time).toLocaleTimeString(); message.textContent = event.message;
     li.append(time,message); return li;
   }));
   $('timeline').scrollTop = $('timeline').scrollHeight;
-  $('evidence').hidden = !task;
-  if (task) $('evidence').href = `/api/tasks/${task.task_id}`;
 }
 
 window.addEventListener('garden-state', event => {
@@ -82,7 +79,7 @@ $('run').onclick = async () => {
   const goal=$('goal').value.trim();
   if (!goal) { $('error').textContent='Enter a task first.'; return; }
   const id=selected; saveDraft(); pending.add(id); $('error').textContent=''; render();
-  try { await post('/api/tasks',{machine_id:id,goal,model:$('model').value.trim() || null}); }
+  try { await post('/api/tasks',{machine_id:id,goal}); }
   catch(error){ $('error').textContent=error.message; }
   finally { pending.delete(id); render(); }
 };
