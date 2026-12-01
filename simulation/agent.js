@@ -1,5 +1,6 @@
 const $ = id => document.getElementById(id);
 let latest, lastFrame = 0, revision, bedRevision;
+let activityFilter = 'all';
 let selected = localStorage.getItem('garden-rover-selection') || 'garden-rover';
 const pending = new Set(), drafts = new Map();
 const active = task => task && ['starting','running'].includes(task.status);
@@ -19,7 +20,6 @@ function selectMachine(id) {
 
 function render() {
   $('camera-machine').value = selected;
-  $('activity-rover').textContent = selected === 'garden-rover-2' ? 'Blue' : 'Amber';
   document.querySelectorAll('.camera-grid canvas').forEach(canvas => {
     canvas.parentElement.hidden = !['front', 'arm'].some(kind => canvas.id === `camera-${selected}-${kind}`);
   });
@@ -38,13 +38,18 @@ function render() {
   $('home-status').textContent = `${state?.machine_name?.split(' · ')[0] || 'Rover'} home · shed dock · ${state?.home?.charging === 'mock-connected' ? 'mock-connected' : 'away'}`;
   $('harvest-status').textContent = `Selected rover basket · ${state?.box_count || 0} / 3 vegetables${state?.carried_bed ? ` · holding crop from bed ${state.carried_bed}` : ''}`;
   $('storage-status').textContent = `Shared shed storage · ${state?.stored_count || 0} / 3 delivered · ${(state?.storage_bins || []).map(bin => `${bin.crop}: ${bin.occupied ? 'stored' : 'empty'}`).join(' · ')}`;
-  const key = selected+':'+(task ? `${task.task_id}:${task.revision}` : 'none');
+  const activityMachines = (latest?.machines || []).filter(machine => activityFilter === 'all' || machine.machine_id === activityFilter);
+  const key = activityFilter+':'+activityMachines.map(machine => `${machine.machine_id}:${machine.task?.task_id}:${machine.task?.revision}`).join('|');
   if (revision === key) return;
   revision = key;
-  $('timeline').replaceChildren(...(task?.events || []).slice(-20).map(event => {
+  const activityEvents = activityMachines.flatMap(machine => (machine.task?.events || []).map(event => ({
+    ...event, robotName:machine.machine_id === 'garden-rover-2' ? 'Blue' : 'Amber',
+  }))).sort((a,b) => new Date(a.time)-new Date(b.time)).slice(-20);
+  $('timeline').replaceChildren(...activityEvents.map(event => {
     const li = document.createElement('li'), time = document.createElement('time'), message = document.createElement('span');
-    time.textContent = new Date(event.time).toLocaleTimeString(); message.textContent = event.message;
-    li.append(time,message); return li;
+    time.textContent = new Date(event.time).toLocaleTimeString();
+    message.textContent = `${event.robotName}: ${event.message}`;
+    li.append(message,time); return li;
   }));
   $('timeline').scrollTop = $('timeline').scrollHeight;
 }
@@ -89,6 +94,15 @@ $('stop').onclick = async () => {
 };
 $('machine').onchange=()=>selectMachine($('machine').value);
 $('camera-machine').onchange=()=>selectMachine($('camera-machine').value);
+document.querySelectorAll('[data-activity-filter]').forEach(button => {
+  button.onclick = () => {
+    activityFilter = button.dataset.activityFilter;
+    document.querySelectorAll('[data-activity-filter]').forEach(item => {
+      item.setAttribute('aria-pressed', String(item.dataset.activityFilter === activityFilter));
+    });
+    render();
+  };
+});
 window.addEventListener('garden-pick', event => selectMachine(event.detail));
 document.querySelectorAll('.hud, #world-hud').forEach(panel => {
   const key = `garden-hud-${panel.id}`;
