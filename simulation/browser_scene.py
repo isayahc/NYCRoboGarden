@@ -29,6 +29,15 @@ class BrowserScene:
             if kind is None:
                 raise ValueError(f'Unsupported browser geometry: {model.geom_type[i]}')
             body = int(model.geom_bodyid[i])
+            machine_id = None
+            ancestor = body
+            while ancestor:
+                for joint in range(int(model.body_jntadr[ancestor]),
+                                   int(model.body_jntadr[ancestor] + model.body_jntnum[ancestor])):
+                    name = mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_JOINT, joint)
+                    if name in ('root', 'rover2_root'):
+                        machine_id = 'garden-rover' if name == 'root' else 'garden-rover-2'
+                ancestor = int(model.body_parentid[ancestor])
             dynamic = False
             while body:
                 if model.body_dofnum[body] or model.body_mocapid[body] >= 0:
@@ -38,7 +47,7 @@ class BrowserScene:
             if dynamic:
                 self.dynamic.append(i)
             mesh_id = int(model.geom_dataid[i]) if kind == 'mesh' else None
-            geometries.append(dict(id=i, kind=kind, mesh=mesh_id, dynamic=dynamic,
+            geometries.append(dict(id=i, kind=kind, mesh=mesh_id, dynamic=dynamic, machine_id=machine_id,
                                    size=model.geom_size[i].tolist(), rgba=model.geom_rgba[i].tolist(),
                                    position=data.geom_xpos[i].tolist(), quaternion=quaternion(data.geom_xmat[i])))
             if mesh_id is not None and mesh_id not in self.meshes:

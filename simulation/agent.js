@@ -7,6 +7,7 @@ const active = task => task && ['starting','running'].includes(task.status);
 const member = () => latest?.machines?.find(machine => machine.machine_id === selected) || latest;
 function saveDraft() { drafts.set(selected, {goal:$('goal').value, model:$('model').value}); }
 function selectMachine(id) {
+  if (id === selected || !latest?.machines?.some(machine => machine.machine_id === id)) return;
   saveDraft(); selected=id; localStorage.setItem('garden-rover-selection',id);
   $('machine').value=id;
   const draft=drafts.get(id), state=member();
@@ -85,6 +86,13 @@ $('stop').onclick = async () => {
   catch(error){ $('error').textContent=error.message; }
 };
 $('machine').onchange=()=>selectMachine($('machine').value);
+window.addEventListener('garden-pick', event => selectMachine(event.detail));
+document.querySelectorAll('.hud').forEach(panel => {
+  const key = `garden-hud-${panel.id}`;
+  const saved = localStorage.getItem(key);
+  if (saved !== null) panel.open = saved === 'true';
+  panel.addEventListener('toggle', () => localStorage.setItem(key, String(panel.open)));
+});
 $('stop-all').onclick=async()=>{
   try { await post('/api/tasks/stop-all',{}); }
   catch(error){ $('error').textContent=error.message; }

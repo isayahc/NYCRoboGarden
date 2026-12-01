@@ -155,6 +155,7 @@ async function start() {
     object.position.fromArray(item.position);
     object.quaternion.fromArray(item.quaternion);
     object.name = `geom-${item.id}`;
+    object.userData.machineId = item.machine_id;
     if (item.dynamic) {
       scene.add(object);
       nodes.set(item.id, object);
@@ -172,6 +173,28 @@ async function start() {
     geometries.forEach(geometry => geometry.dispose());
   }
   receive(await getJSON('/api/state'));
+  const raycaster = new THREE.Raycaster(), pointer = new THREE.Vector2();
+  let press = null;
+  renderer.domElement.addEventListener('pointerdown', event => {
+    if (!event.isPrimary || event.button !== 0) { press = null; return; }
+    press = {id:event.pointerId, x:event.clientX, y:event.clientY, dragged:false};
+  });
+  renderer.domElement.addEventListener('pointermove', event => {
+    if (press && Math.hypot(event.clientX-press.x, event.clientY-press.y) > 6) press.dragged = true;
+  });
+  renderer.domElement.addEventListener('pointercancel', () => { press = null; });
+  renderer.domElement.addEventListener('pointerup', event => {
+    const start = press; press = null;
+    if (!start || start.id !== event.pointerId || start.dragged || latest?.mode !== 'agent') return;
+    const rect = renderer.domElement.getBoundingClientRect();
+    pointer.set((event.clientX-rect.left)/rect.width*2-1, -(event.clientY-rect.top)/rect.height*2+1);
+    raycaster.setFromCamera(pointer, camera);
+    // Include scenery so a rover hidden behind a bed or shed cannot be selected through it.
+    const hit = raycaster.intersectObjects(scene.children, false)[0];
+    if (hit?.object.userData.machineId) {
+      window.dispatchEvent(new CustomEvent('garden-pick', {detail:hit.object.userData.machineId}));
+    }
+  });
   $('loading').style.display = 'none';
   const events = new EventSource('/api/events');
   events.onmessage = event => {
