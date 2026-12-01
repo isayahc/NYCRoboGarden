@@ -14,6 +14,13 @@ html,body{width:100%;height:100%;overflow:hidden}main{max-width:none;margin:0;pa
 .hud-dock{position:fixed;z-index:3;left:16px;right:16px;bottom:16px;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) 350px;gap:12px;align-items:end;pointer-events:none}.hud-dock>.hud{position:static;width:auto;max-height:65dvh;pointer-events:auto;min-width:0}.camera-grid [hidden]{display:none}.camera-hud label{margin-top:0}.camera-hud select{margin-bottom:12px}.activity-hud #timeline{max-height:40dvh}#activity-rover{color:#b9e38e}
 @media(max-width:900px){.hud-dock{left:8px;right:8px;bottom:8px;gap:8px;grid-template-columns:repeat(3,minmax(0,1fr))}.camera-grid{grid-template-columns:1fr}}
 @media(max-width:600px){.hud-dock{display:flex;flex-direction:column;align-items:stretch;max-height:60dvh;overflow:auto;pointer-events:auto}.hud-dock>.hud{flex-shrink:0;max-height:45dvh}.camera-grid{grid-template-columns:1fr 1fr}}
+/* Light glass panels keep the garden visible behind the controls. */
+.hud{background:rgba(16,36,27,.38);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border-color:#a5c9ad40;box-shadow:0 4px 18px #0002}
+.hud textarea,.hud input,.hud select{background:rgba(16,33,22,.55)}
+.hud select option{background:#102116}
+.hud button{background:rgba(44,73,54,.60)}
+.hud button[aria-pressed=true],.hud button.primary{background:rgba(167,219,117,.85)}
+.hud #beds p{background:rgba(24,44,33,.40)}
 </style>
 <script type="importmap">{"imports":{"three":"/vendor/three.module.min.js"}}</script>
 </head>
