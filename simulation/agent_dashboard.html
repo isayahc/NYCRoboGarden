@@ -35,22 +35,56 @@ html,body{width:100%;height:100%;overflow:hidden}main{max-width:none;margin:0;pa
 .activity-hud>summary{position:sticky;top:0;z-index:1;flex-shrink:0}
 .activity-hud[open]>.hud-content{overflow:hidden}
 .activity-hud[open] #timeline{overscroll-behavior:contain}
+/* Docked workspace: every panel occupies layout space outside the viewport. */
+main{--sidebar-width:340px;--dock-height:270px;display:grid;width:100%;height:100dvh;min-height:0;grid-template-columns:minmax(0,1fr) 8px var(--sidebar-width);grid-template-rows:auto minmax(0,1fr) 8px var(--dock-height);gap:0;padding:8px}
+main>.status-hud{grid-column:1/-1;grid-row:1;position:relative;inset:auto;width:auto;max-height:30dvh;margin-bottom:8px;border-radius:8px;overflow:auto}
+.status-hud>summary{padding:8px 12px;font-size:13px}.status-hud>.hud-content{display:flex;align-items:center;gap:10px 18px;flex-wrap:wrap;padding:0 12px 8px}.status-hud .hud-content>small{display:none}.status-hud .hud-content>p{margin:0;font-size:12px}.status-hud #phase{font-size:13px}.status-hud #connection{font-size:11px;margin:0}.status-hud .toolbar{margin:0;gap:8px;flex:1}.status-hud .toolbar button{padding:6px 10px;font-size:12px}.status-hud .toolbar small{width:auto;font-size:11px}.status-hud #performance{margin-left:auto}.status-hud #world-hud{margin:0;font-size:12px}
+main>#viewport{position:relative;inset:auto;grid-column:1;grid-row:2;min-width:0;min-height:0;width:100%;height:100%;border-radius:8px}
+main>.hud-dock{position:static;inset:auto;grid-column:1;grid-row:4;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:stretch;min-height:0;max-height:none;pointer-events:auto}
+main>.hud-dock>.hud,main>.agent-hud{position:static;inset:auto;width:auto;min-width:0;min-height:0;max-height:none;margin:0;border-radius:8px}
+main>.hud-dock>.hud[open]{height:100%;display:flex;flex-direction:column;overflow:hidden}
+main>.hud-dock>.hud>summary{flex-shrink:0;padding:9px 12px}
+main>.hud-dock>.hud>.hud-content{flex:1;min-height:0;padding:0 12px 10px;overflow:auto}
+main>.hud-dock>.activity-hud>.hud-content{overflow:hidden}
+main>.agent-hud{grid-column:3;grid-row:2/-1;overflow:visible}
+main>.agent-hud[open]{height:100%}
+main>.agent-hud>summary{padding:12px}
+main>.agent-hud>.hud-content{padding:0 12px 12px}
+.agent-hud label{margin-top:10px}.agent-hud textarea{resize:none}.agent-hud input,.agent-hud select,.agent-hud textarea{padding:9px}.agent-hud .buttons{flex-wrap:wrap}
+.camera-hud label{display:inline;font-size:12px;margin-right:8px}.camera-hud select{width:auto;padding:4px 8px;font-size:12px;margin-bottom:8px}.camera-grid{grid-template-columns:1fr 1fr}.camera-grid canvas{max-height:160px;object-fit:contain}.camera-note{margin:4px 0 0}
+.dock-resizer{touch-action:none;background:transparent;border:0;border-radius:4px;padding:0;min-width:0;min-height:0;position:relative}
+.dock-resizer:hover,.dock-resizer:focus-visible{background:#a7db7560}
+#sidebar-resizer{grid-column:2;grid-row:2/-1;cursor:col-resize}
+#bottom-resizer{grid-column:1;grid-row:3;cursor:row-resize}
+.dock-resizer::after{content:"";position:absolute;background:#557b59;border-radius:2px}
+#sidebar-resizer::after{width:2px;height:36px;left:3px;top:calc(50% - 18px)}
+#bottom-resizer::after{height:2px;width:36px;top:3px;left:calc(50% - 18px)}
+main.agent-collapsed{grid-template-columns:minmax(0,1fr) 0 44px}
+main.agent-collapsed>.agent-hud>summary{writing-mode:vertical-rl;white-space:nowrap;padding:12px 10px}
+main.agent-collapsed #sidebar-resizer{display:none}
+main.dock-collapsed{grid-template-rows:auto minmax(0,1fr) 0 40px}
+main.dock-collapsed #bottom-resizer{display:none}
+main.resizing{user-select:none}
+@media(max-width:760px){html,body{overflow:auto}main{height:auto;min-height:100dvh;display:flex;flex-direction:column;gap:8px;padding:8px}main>.status-hud{order:-1;flex-shrink:0;margin:0;max-height:none}main>#viewport{height:55dvh;min-height:260px;flex-shrink:0}main>.hud-dock{display:grid;grid-template-columns:1fr;overflow:visible;max-height:none;flex-shrink:0}main>.hud-dock>.hud[open]{height:260px}main>.agent-hud[open]{height:auto}main.agent-collapsed>.agent-hud>summary{writing-mode:horizontal-tb}.dock-resizer{display:none}.status-hud .toolbar small{display:none}}
+#viewport>#performance{position:absolute;right:12px;bottom:12px;z-index:1;margin:0;padding:6px 10px;border-radius:6px;background:#10241ba6;color:#d8e8d2;font:11px ui-monospace,monospace;pointer-events:none;max-width:calc(100% - 24px)}
 </style>
 <script type="importmap">{"imports":{"three":"/vendor/three.module.min.js"}}</script>
 </head>
-<body><main>
-<div id="viewport"><div id="loading" role="status">Loading garden and robot meshes…</div></div>
+<body><main id="workspace">
+<div id="viewport"><div id="loading" role="status">Loading garden and robot meshes…</div><small id="performance">WebGL rendering</small></div>
 <details class="hud status-hud" id="status-hud" open><summary>Garden · live view</summary><div class="hud-content">
 <small>NYC ROBO GARDEN / FORMA MACHINE CONTROL</small>
 <p id="fleet-status" role="status">Connecting to the fleet…</p>
 <div id="overlay"><h2 id="phase">Standing by</h2><div id="connection">Connecting to world…</div></div>
-<div class="toolbar"><button id="follow" aria-pressed="true">Follow robot</button><button id="overview" aria-pressed="false">Garden overview</button><small>Click a rover to select · drag to orbit · scroll to zoom</small><small id="performance">WebGL rendering</small></div>
+<div class="toolbar"><button id="follow" aria-pressed="true">Follow robot</button><button id="overview" aria-pressed="false">Garden overview</button><small>Click a rover to select · drag to orbit · scroll to zoom</small></div>
 <details id="world-hud"><summary>Garden inventory &amp; docks</summary><div>
 <div id="beds"></div>
 <p id="home-status">Home · charging shed · mock dock</p><p id="harvest-status">Transport basket · 0 / 3 vegetables</p>
 <p id="storage-status">Destination · sorted storage bins at the shed · 0 / 3 delivered</p>
 </div></details>
 </div></details>
+<div id="sidebar-resizer" class="dock-resizer" role="separator" tabindex="0" aria-label="Resize agent sidebar" aria-orientation="vertical" aria-valuemin="280" aria-valuemax="520" aria-valuenow="340"></div>
+<div id="bottom-resizer" class="dock-resizer" role="separator" tabindex="0" aria-label="Resize bottom dock" aria-orientation="horizontal" aria-valuemin="160" aria-valuemax="480" aria-valuenow="270"></div>
 <div class="hud-dock">
 <details class="hud camera-hud" id="camera-hud" open><summary>Rover cameras</summary><div class="hud-content">
 <label for="camera-machine">Camera rover</label><select id="camera-machine"><option value="garden-rover">Amber</option><option value="garden-rover-2">Blue</option></select>
@@ -65,6 +99,7 @@ html,body{width:100%;height:100%;overflow:hidden}main{max-width:none;margin:0;pa
 <div class="activity-filters" role="group" aria-label="Filter activity by agent"><button data-activity-filter="all" aria-pressed="true">All</button><button data-activity-filter="garden-rover" aria-pressed="false">Amber</button><button data-activity-filter="garden-rover-2" aria-pressed="false">Blue</button></div>
 <ol id="timeline" aria-label="Task timeline"></ol>
 </div></details>
+</div>
 <details class="hud agent-hud" id="agent-hud" open><summary>Garden agent <span id="agent-status" class="badge">IDLE</span></summary><div class="hud-content">
 <label for="machine">Selected rover</label><select id="machine"></select>
 <label for="goal">Give it a task</label><textarea id="goal" rows="4" maxlength="2000" placeholder="Harvest the vegetables, deliver them to the shed storage bins, then park at home."></textarea>
@@ -72,6 +107,6 @@ html,body{width:100%;height:100%;overflow:hidden}main{max-width:none;margin:0;pa
 <div class="buttons"><button id="run" class="primary" disabled>Run task</button><button id="stop" disabled>Stop selected</button></div>
 <button id="stop-all" disabled>Stop both rovers</button>
 <p id="runner-note" class="footnote"></p><p id="error" role="alert"></p>
-</div></details></div></main>
+</div></details></main>
 <script type="module" src="/agent.js"></script><script type="module" src="/viewer.js"></script>
 </body></html>

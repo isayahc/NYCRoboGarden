@@ -110,6 +110,62 @@ document.querySelectorAll('.hud, #world-hud').forEach(panel => {
   if (saved !== null) panel.open = saved === 'true';
   panel.addEventListener('toggle', () => localStorage.setItem(key, String(panel.open)));
 });
+const workspace = $('workspace');
+const dockPanels = [$('camera-hud'), $('activity-hud')];
+function updateDockLayout() {
+  workspace.classList.toggle('agent-collapsed', !$('agent-hud').open);
+  workspace.classList.toggle('dock-collapsed', dockPanels.every(panel => !panel.open));
+}
+[$('agent-hud'), ...dockPanels].forEach(panel => panel.addEventListener('toggle', updateDockLayout));
+updateDockLayout();
+
+for (const [id, property, initial, minimum, maximum, axis] of [
+  ['sidebar-resizer', '--sidebar-width', 340, 280, 520, 'x'],
+  ['bottom-resizer', '--dock-height', 270, 160, 480, 'y'],
+]) {
+  const handle = $(id), storageKey = `garden-layout-${id}`;
+  const saved = Number(localStorage.getItem(storageKey));
+  let size = saved > 0 && Number.isFinite(saved) ? saved : initial;
+  let drag = null;
+  function resize(value, persist = false) {
+    const available = axis === 'x' ? workspace.clientWidth*.45 :
+      (workspace.clientHeight-$('status-hud').offsetHeight-24)*.55;
+    const max = Math.max(minimum, Math.min(maximum, available));
+    size = Math.round(Math.max(minimum, Math.min(max, value)));
+    workspace.style.setProperty(property, `${size}px`);
+    handle.setAttribute('aria-valuemax', String(Math.round(max)));
+    handle.setAttribute('aria-valuenow', String(size));
+    if (persist) localStorage.setItem(storageKey, String(size));
+  }
+  resize(size);
+  handle.addEventListener('pointerdown', event => {
+    if (!event.isPrimary || event.button !== 0) return;
+    drag = {id:event.pointerId, start:axis === 'x' ? event.clientX : event.clientY, size};
+    handle.setPointerCapture(event.pointerId);
+    workspace.classList.add('resizing');
+    event.preventDefault();
+  });
+  handle.addEventListener('pointermove', event => {
+    if (!drag || drag.id !== event.pointerId) return;
+    resize(drag.size + drag.start - (axis === 'x' ? event.clientX : event.clientY));
+  });
+  const stopResize = event => {
+    if (!drag || drag.id !== event.pointerId) return;
+    drag = null;
+    workspace.classList.remove('resizing');
+    resize(size, true);
+    if (handle.hasPointerCapture(event.pointerId)) handle.releasePointerCapture(event.pointerId);
+  };
+  for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) handle.addEventListener(event, stopResize);
+  handle.addEventListener('keydown', event => {
+    const grow = axis === 'x' ? 'ArrowLeft' : 'ArrowUp';
+    const shrink = axis === 'x' ? 'ArrowRight' : 'ArrowDown';
+    if (![grow, shrink, 'Home'].includes(event.key)) return;
+    event.preventDefault();
+    resize(event.key === 'Home' ? initial : size + (event.key === grow ? 20 : -20), true);
+  });
+  window.addEventListener('resize', () => resize(size));
+}
 $('stop-all').onclick=async()=>{
   try { await post('/api/tasks/stop-all',{}); }
   catch(error){ $('error').textContent=error.message; }
