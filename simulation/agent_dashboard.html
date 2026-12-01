@@ -31,6 +31,10 @@ html,body{width:100%;height:100%;overflow:hidden}main{max-width:none;margin:0;pa
 .hud-dock>.agent-hud{overflow:visible}
 .activity-filters{display:flex;gap:6px;flex-shrink:0;margin:0 0 8px}
 .activity-filters button{padding:4px 10px;font-size:12px;border-radius:20px}
+.hud-dock>.activity-hud{overflow:hidden}
+.activity-hud>summary{position:sticky;top:0;z-index:1;flex-shrink:0}
+.activity-hud[open]>.hud-content{overflow:hidden}
+.activity-hud[open] #timeline{overscroll-behavior:contain}
 </style>
 <script type="importmap">{"imports":{"three":"/vendor/three.module.min.js"}}</script>
 </head>
